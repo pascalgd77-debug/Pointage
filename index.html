@@ -208,6 +208,35 @@ ol.steps li{margin-bottom:4px}
 .sum b{font-size:clamp(1rem,4.8vw,1.35rem);white-space:nowrap}
 .sum>div{padding-left:9px;padding-right:9px}
 .sum span{display:block;overflow-wrap:anywhere}
+
+
+/* ===== v3.3 : onglet Perf. (ratio heures par tonne) ===== */
+.tabs-in[data-n="7"] .tab{font-size:.68rem;padding-left:1px;padding-right:1px}
+.tabs-in[data-n="7"] .tab svg{width:22px;height:22px}
+.pf-h{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
+.pf-h b{display:block;overflow-wrap:anywhere}
+.pf-h small{display:block;color:var(--muted);font-size:.84rem;margin-top:1px}
+.pill{flex:none;padding:3px 10px;border-radius:999px;font-size:.76rem;font-weight:700;white-space:nowrap;background:var(--surface2);color:var(--muted)}
+.pill.ok{background:var(--ok-bg);color:var(--ok)}
+.pill.warn{background:var(--warn-bg);color:var(--warn)}
+.pill.bad{background:var(--bad-bg);color:var(--bad)}
+.pf-bar{height:10px;border-radius:5px;background:var(--surface2);margin-top:12px;overflow:hidden}
+.pf-bar i{display:block;height:100%;border-radius:5px;background:var(--muted)}
+.pf-bar i.ok{background:var(--ok)}
+.pf-bar i.warn{background:var(--accent)}
+.pf-bar i.bad{background:var(--bad)}
+.pf-sub{display:flex;justify-content:space-between;gap:8px;font-size:.84rem;color:var(--muted);margin-top:4px}
+.pf-t{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:12px}
+.pf-t>div{background:var(--surface2);border-radius:12px;padding:8px 12px;min-width:0}
+.pf-t small{display:block;font-size:.7rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:700}
+.pf-t b{font-size:1.3rem;font-variant-numeric:tabular-nums}
+.pf-r{margin-top:10px;font-size:.92rem}
+.pf-r .ok{color:var(--ok);font-weight:700}
+.pf-r .warn{color:var(--warn);font-weight:700}
+.pf-r .bad{color:var(--bad);font-weight:700}
+.pf-none{color:var(--muted)}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:6px;font-weight:600;font-size:.92rem}
+.chk input{width:22px;height:22px;flex:none;accent-color:var(--brand)}
 </style>
 </head>
 <body>
@@ -243,7 +272,7 @@ const dec=n=>String(r2(n)).replace('.',',');
 const slug=s=>norm(s).replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'').slice(0,30);
 const fnv=s=>{let h=0x811c9dc5;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0}return h.toString(36)};
 const SEED=null;
-const VERSION='3.0';
+const VERSION='3.3';
 
 /* ===== Empreinte des codes d'accès (SHA-256) ===== */
 function sha256js(str){
@@ -276,8 +305,8 @@ const hcode=(salt,code)=>sha(salt+':'+String(code).trim().toLowerCase());
 /* ===== État et stockage (v2 : tâches, pointages et OS ont chacun un id et une date de modification) ===== */
 const KEY='ptg.v2';
 let storageOK=true;
-const blankRef=()=>({chantier:'',client:'',taux:0,seuils:[8,8,8,8,6,0,0],coefs:[1.25,1.25,1.25,1.25,1.25,1.75,1],feries:[],date:'',u:0});
-function blank(){return{v:2,ref:blankRef(),tasks:[],os:[],entries:[],acc:null,cloud:null,role:null,viewAs:'',me:'',theme:'auto',recent:[],last:{eff:3,hp:null}}}
+const blankRef=()=>({chantier:'',client:'',taux:0,seuils:[8,8,8,8,6,0,0],coefs:[1.25,1.25,1.25,1.25,1.25,1.75,1],cn:2,feries:[],date:'',u:0});
+function blank(){return{v:2,ref:blankRef(),tasks:[],os:[],entries:[],prog:{},perfC:[],acc:null,cloud:null,role:null,viewAs:'',me:'',theme:'auto',recent:[],last:{eff:3,hp:null}}}
 function load(){
   try{const s=localStorage.getItem(KEY);if(s){const o=JSON.parse(s);if(o&&o.v===2&&Array.isArray(o.entries)&&Array.isArray(o.tasks))return Object.assign(blank(),o)}}
   catch(e){storageOK=false}
@@ -318,10 +347,10 @@ function seuil(date){return R().seuils[isoWd(date)-1]||0}
 function calc(e){
   const wd=isoWd(e.d);
   if(wd===7)return{err:'Dimanche'};
-  const I=seuil(e.d),M=R().coefs[wd-1]||1,taux=R().taux||0;
+  const nu=e.nu?1:0,I=seuil(e.d),M=nu?(R().cn||2):(R().coefs[wd-1]||1),taux=R().taux||0;
   const eff=+e.eff||0,hp=+e.hp||0,hs=+e.hs||0;
-  const J=Math.min(hp,I)*eff,K=Math.max(0,hp-I)*eff+hs;
-  return{wd,I,M,J,K,L:J+K,N:J*taux,O:K*taux*M,T:J*taux+K*taux*M};
+  const J=Math.min(hp,I)*eff,K=Math.max(0,hp-I)*eff+hs,kn=nu?M:1; /* équipe de nuit : toutes les heures × coef de nuit */
+  return{wd,nu,I,M,J,K,L:J+K,N:J*taux*kn,O:K*taux*M,T:J*taux*kn+K*taux*M};
 }
 const defaultHp=date=>{const s=seuil(date);return s>0?s:8};
 function hoursByTask(list){const m=new Map();list.forEach(e=>{const c=calc(e);if(!c.err)m.set(e.tk,(m.get(e.tk)||0)+c.L)});return m}
@@ -347,12 +376,14 @@ const ICON={
   admin:'<svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>',
   base:'<svg viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7.5" ry="3"/><path d="M4.5 5.5v13c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-13M4.5 12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3"/></svg>',
   reglages:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  perf:'<svg viewBox="0 0 24 24"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-6"/><circle cx="12" cy="17" r=".8"/></svg>',
   chev:'<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>'
 };
 const LOGO='<svg viewBox="0 0 24 24" fill="none" stroke="#1B1400" stroke-width="2.2" stroke-linecap="round"><path d="M6 3v18M18 3v18M6 8h12M6 14h12M6 8l12 6M18 8L6 14"/></svg>';
 function tabsFor(){
   const r=role(),a=[['pointer','Pointer'],['journal','Journal']];
   if(r!=='ouvrier')a.push(['taches','Tâches']);
+  if(perfRows().length)a.push(['perf','Perf.']);
   if(r==='admin')a.push(['base','Base'],['admin','Admin']);
   a.push(['reglages','Réglages']);return a;
 }
@@ -370,8 +401,8 @@ function shell(){
   </div></header>
   <div id="banner"></div>
   <main id="main"></main>
-  <nav class="tabs" aria-label="Navigation"><div class="tabs-in" role="tablist" style="--n:${tabs.length}">
-    ${tabs.map(([k,l])=>`<button class="tab" role="tab" data-tab="${k}" aria-selected="${tab===k}">${ICON[k]}<span>${l}</span>${badge(k)?`<span class="badge" aria-label="${badge(k)} en attente">${badge(k)}</span>`:''}</button>`).join('')}
+  <nav class="tabs" aria-label="Navigation"><div class="tabs-in" role="tablist" style="--n:${tabs.length}" data-n="${tabs.length}">
+    ${tabs.map(([k,l])=>`<button class="tab" role="tab" data-tab="${k}" aria-selected="${tab===k}"${k==='perf'?' aria-label="Performance"':''}>${ICON[k]}<span>${l}</span>${badge(k)?`<span class="badge" aria-label="${badge(k)} en attente">${badge(k)}</span>`:''}</button>`).join('')}
   </div></nav>`;
   $$('.tab').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;scrollTo(0,0);draw()});
   paintBanner();
@@ -384,7 +415,7 @@ function draw(){
   if(!S.role||(!S.acc&&!cloudOn())){drawGate();return}
   shell();
   const m=$('#main');
-  ({pointer:viewPointer,journal:viewJournal,taches:viewTaches,base:viewBase,admin:viewAdmin,reglages:viewReglages}[tab]||viewPointer)(m);
+  ({pointer:viewPointer,journal:viewJournal,taches:viewTaches,perf:viewPerf,base:viewBase,admin:viewAdmin,reglages:viewReglages}[tab]||viewPointer)(m);
 }
 
 /* ===== Feuilles plein écran (bouton Retour Android géré) et boîtes de dialogue ===== */
@@ -480,24 +511,72 @@ const TASK_CREATE={label:'Créer la tâche',empty:'Nouvelle tâche',sub:'Créati
 function osItems(){
   return [{key:'',title:'Aucun OS',sub:'Tâche sans ordre de service',hay:'aucun sans'}].concat(
     S.os.slice().sort((a,b)=>b.n.localeCompare(a.n)).map(o=>({key:o.n,title:o.n+' · '+(o.d||'(sans désignation)'),
-      sub:[o.t,o.p&&osMap.has(o.p)?'rattaché à '+o.p:'',o.m&&R().taux>0?fe(o.m)+' · '+fh(o.m/R().taux)+' h':''].filter(Boolean).map(esc).join(' · ')||'&nbsp;',hay:norm(o.n+' '+o.d+' '+o.t)})));
+      sub:[o.t,o.p&&osMap.has(o.p)?'rattaché à '+o.p:'',o.m&&R().taux>0?fe(o.m)+' · '+fh(o.m/R().taux)+' h':o.m?fe(o.m):'sans montant'].filter(Boolean).map(esc).join(' · ')||'&nbsp;',hay:norm(o.n+' '+o.d+' '+o.t)})));
+}
+const OS_TYPES=['Montage','Démontage','Travaux supp.'];
+const montantTxt=v=>v>0?fe(v):'sans montant';
+/* Fiche OS : création (o=null) ou modification. Renvoie le n° de l'OS ou null. */
+function osForm(o,pre=''){
+  const isNew=!o,taux=R().taux||0,types=o&&o.t&&!OS_TYPES.includes(o.t)?OS_TYPES.concat(o.t):OS_TYPES;
+  return dialog(`<h2 style="margin:0 0 4px;font-size:1.05rem">${isNew?'Nouvel OS':'OS '+esc(o.n)}</h2>
+    ${isNew?`<span class="lab">N° de l'OS</span><input type="text" id="os-n" inputmode="numeric" autocomplete="off" placeholder="ex. 2026110512" value="${esc(pre)}">`:''}
+    <span class="lab">Désignation</span><input type="text" id="os-d" autocomplete="off" placeholder="ex. Platelage scène 15" value="${esc(o?o.d||'':'')}">
+    <span class="lab">Montant de l'OS (€)</span><input type="number" id="os-m" inputmode="decimal" step="any" min="0" placeholder="ex. 7992" value="${o&&o.m?esc(o.m):''}">
+    <p class="hint" id="os-b" style="margin:6px 0 0">&nbsp;</p>
+    <div class="two"><div><span class="lab">Type</span><select id="os-t">${types.map(t=>`<option${(o?o.t:'Montage')===t?' selected':''}>${esc(t)}</option>`).join('')}</select></div>
+      <div><span class="lab">Date de réception</span><input type="date" id="os-r" value="${esc(o?o.r||'':today())}"></div></div>
+    <details id="os-pf"${o&&(o.tn>0||o.rt>0)?' open':''}><summary>Performance : tonnage et ratio</summary>
+      <div class="two"><div><span class="lab">Tonnage (t)</span><input type="number" id="os-tn" inputmode="decimal" step="any" min="0" placeholder="ex. 15" value="${o&&o.tn>0?esc(o.tn):''}"></div>
+        <div><span class="lab">Ratio objectif (h/t)</span><input type="number" id="os-rt" inputmode="decimal" step="any" min="0" placeholder="ex. 10,5" value="${o&&o.rt>0?esc(o.rt):''}"></div></div>
+      <p class="hint" id="os-pb" style="margin:6px 0 0">&nbsp;</p>
+      <label class="chk"><input type="checkbox" id="os-pv"${!o||o.pv!==0?' checked':''}> Afficher à l'équipe (onglet Perf.)</label></details>
+    ${isNew?'':`<span class="lab">Heures déjà pointées dans Excel</span><input type="number" id="os-h" inputmode="decimal" step="any" min="0" value="${esc(o.h0||0)}">
+    ${o.ox===1?'<p class="hint" style="margin:8px 0 0">Cet OS est déjà copié dans Excel : modifiez aussi sa ligne dans 1_Données.</p>':''}`}
+    <div class="actions row" style="margin-top:16px"><button class="btn" data-v="0">Annuler</button><button class="btn brand" data-v="1">${isNew?'Créer l\'OS':'Enregistrer'}</button></div>`,
+  (b,done)=>{
+    const m=$('#os-m',b),hint=$('#os-b',b);
+    const upd=()=>{const v=num(m.value);hint.innerHTML=taux>0?(v>0?`= <b>${fh(v/taux)} h</b> de budget (au taux de ${f2(taux)} €/h)`:'Budget en heures = montant ÷ '+f2(taux)+' €/h'):'&nbsp;'};
+    m.addEventListener('input',upd);upd();
+    const tn=$('#os-tn',b),rt=$('#os-rt',b),pb=$('#os-pb',b);
+    const updP=()=>{const a=num(tn.value),c=num(rt.value),mm=num(m.value);
+      pb.innerHTML=a>0&&c>0?`= <b>${fh(a*c)} h</b> prévues (${fh(a)} t × ${fh(c)} h/t)${mm>0&&taux>0?` · budget de l'OS ${fh(mm/taux)} h`:''}`:'Heures prévues = tonnage × ratio objectif. Visible de l\'équipe en heures et en tonnes, jamais en euros.'};
+    [tn,rt,m].forEach(x=>x.addEventListener('input',updP));updP();
+    setTimeout(()=>$(isNew?'#os-n':'#os-m',b).focus(),30);
+    const go=()=>{
+      let n=o?o.n:($('#os-n',b).value||'').replace(/\s+/g,'').slice(0,30);
+      if(!n){toast('Indiquez le n° de l\'OS');$('#os-n',b).focus();return}
+      const mm=m.value.trim()===''?0:num(m.value);
+      if(!(mm>=0)){toast('Montant invalide');m.focus();return}
+      const r=$('#os-r',b).value,a=tn.value.trim()===''?0:num(tn.value),c=rt.value.trim()===''?0:num(rt.value);
+      if(!(a>=0&&a<=1e6)||!(c>=0&&c<=1e4)){toast('Tonnage ou ratio invalide');(a>=0&&a<=1e6?rt:tn).focus();return}
+      if((a>0)!==(c>0)){$('#os-pf',b).open=true;toast('Indiquez le tonnage et le ratio, ou laissez les deux vides');(a>0?rt:tn).focus();return}
+      done({n,d:$('#os-d',b).value.trim().slice(0,200),m:mm,t:$('#os-t',b).value||'Montage',r:/^\d{4}-\d{2}-\d{2}$/.test(r)?r:'',h0:isNew?0:Math.max(0,num($('#os-h',b).value)),tn:a,rt:c,pv:$('#os-pv',b).checked?1:0});
+    };
+    $$('button',b).forEach(x=>x.onclick=()=>x.dataset.v==='1'?go():done(null));
+    b.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT')go()});
+  });
 }
 async function newOS(numTxt){
-  let n=/^\d{4,}$/.test(numTxt)?numTxt:await promptText('N° de l\'OS',{ph:'ex. 2026110512'});
-  if(!n)return null;n=n.replace(/\s+/g,'');
-  if(!osMap.has(n)){
-    const d=await promptText('Désignation de l\'OS '+n,{ph:'ex. Platelage scène 15'});
-    if(d===null)return null;
-    S.os.push({n,d,t:'Montage',m:0,p:'',h0:0,u:Date.now(),dt:1});index();save();
-  }
-  return n;
+  const pre=/^\d{4,}$/.test(numTxt||'')?numTxt:'';
+  const v=await osForm(null,pre);
+  if(!v)return null;
+  const ex=osMap.get(v.n);
+  if(ex){toast('OS '+v.n+' déjà existant');return v.n}
+  S.os.push({n:v.n,d:v.d,t:v.t,m:v.m,p:'',h0:0,r:v.r,tn:v.tn,rt:v.rt,pv:v.pv,ox:0,u:Date.now(),dt:1});index();save();
+  return v.n;
 }
-const OS_CREATE={label:'Nouvel OS',empty:'Nouvel OS',sub:'Ajouter cet OS (n° puis désignation)',fn:newOS};
+async function editOs(n){
+  const o=osMap.get(n);if(!o)return;
+  const v=await osForm(o);
+  if(!v)return;
+  Object.assign(o,{d:v.d,m:v.m,t:v.t,r:v.r,h0:v.h0,tn:v.tn,rt:v.rt,pv:v.pv,u:Date.now(),dt:1});save();toast('OS '+n+' enregistré');draw();
+}
+const OS_CREATE={label:'Nouvel OS',empty:'Nouvel OS',sub:'Ajouter cet OS (n°, désignation, montant)',fn:newOS};
 
 /* ===== Formulaire de pointage ===== */
 function newDraft(){
   const d0=today(),d=isoWd(d0)===7?addDays(d0,1):d0;
-  return{d,tk:'',eff:S.last.eff||3,hp:S.last.hp??defaultHp(d),hs:0,obs:'',hpTouched:S.last.hp!=null};
+  return{d,tk:'',eff:S.last.eff||3,hp:S.last.hp??defaultHp(d),hs:0,obs:'',nu:0,hpTouched:S.last.hp!=null};
 }
 let draft=null;
 
@@ -519,6 +598,8 @@ function mountForm(host,d,o){
     <button class="picker" id="b-ph" type="button"><span class="t">${t?`<b>${esc(t.n)}</b><span>${esc([t.g,t.s].filter(Boolean).join(' · ')||' ')}</span>`:`<span class="ph">Choisir la tâche…</span>`}</span>${ICON.chev}</button>
     ${!d.tk&&rec.length?`<div class="chips">${rec.map(id=>`<button class="chip" data-rec="${esc(id)}" style="max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(tname(id))}</button>`).join('')}</div>`:''}
     ${info}
+    <span class="lab">Équipe</span>
+    <div class="seg fit" role="group" aria-label="Équipe"><button type="button" class="chip ${d.nu?'':'on'}" data-eq="0" aria-pressed="${d.nu?'false':'true'}">Jour</button><button type="button" class="chip ${d.nu?'on':''}" data-eq="1" aria-pressed="${d.nu?'true':'false'}">Nuit ×${String(R().cn||2).replace('.',',')}</button></div>
     <div class="two">
       <div><label class="lab" for="f-eff">Effectif</label><div class="step"><button type="button" data-s="eff" data-v="-1" aria-label="Moins un">−</button><input id="f-eff" type="number" inputmode="decimal" step="1" min="0" value="${esc(d.eff)}"><button type="button" data-s="eff" data-v="1" aria-label="Plus un">+</button></div></div>
       <div><label class="lab" for="f-hp">H / personne</label><div class="step"><button type="button" data-s="hp" data-v="-0.5" aria-label="Moins une demi-heure">−</button><input id="f-hp" type="number" inputmode="decimal" step="0.25" min="0" value="${esc(d.hp)}"><button type="button" data-s="hp" data-v="0.5" aria-label="Plus une demi-heure">+</button></div></div>
@@ -527,7 +608,7 @@ function mountForm(host,d,o){
     <details ${d.hs||d.obs?'open':''}><summary>Heures supp. manuelles · observations</summary>
       <label class="lab" for="f-hs">HS manuelles (h, en plus)</label>
       <div class="step"><button type="button" data-s="hs" data-v="-0.5" aria-label="Moins une demi-heure">−</button><input id="f-hs" type="number" inputmode="decimal" step="0.25" min="0" value="${d.hs||''}" placeholder="0"><button type="button" data-s="hs" data-v="0.5" aria-label="Plus une demi-heure">+</button></div>
-      <p class="hint">Ex. équipe de nuit : heures supplémentaires ajoutées au-delà du seuil du jour.</p>
+      <p class="hint">Heures supplémentaires ajoutées en plus des heures de la journée.</p>
       <label class="lab" for="f-obs">Observations</label>
       <textarea id="f-obs" placeholder="Facultatif">${esc(d.obs)}</textarea>
     </details>
@@ -536,11 +617,11 @@ function mountForm(host,d,o){
   function upd(){
     const c=calc(d),fer=ferMap.get(d.d);
     $('#dhint',host).innerHTML=c.err?`<span class="tag warn">Dimanche : non travaillé</span>`
-      :`${esc(fLong(d.d))} · seuil ${fh(c.I)} h/pers. · S${isoWeek(d.d)}${fer?` <span class="tag warn">Férié : ${esc(fer)}</span>`:''}${c.wd===6?' <span class="tag warn">Samedi : ×'+String(c.M).replace('.',',')+'</span>':''}`;
+      :`${esc(fLong(d.d))} · seuil ${fh(c.I)} h/pers. · S${isoWeek(d.d)}${fer?` <span class="tag warn">Férié : ${esc(fer)}</span>`:''}${d.nu?' <span class="tag">Équipe de nuit : ×'+String(c.M).replace('.',',')+'</span>':c.wd===6?' <span class="tag warn">Samedi : ×'+String(c.M).replace('.',',')+'</span>':''}`;
     const pv=$('#prev',host);
     pv.classList.toggle('bad',!!c.err);
     pv.innerHTML=c.err?`<span class="big">—</span><span class="sub">Choisissez un autre jour (le dimanche n'est pas comptabilisé).</span>`
-      :`<span class="big">${fh(c.L)} h</span><span class="sub">${fh(c.J)} h normales${c.K?` + ${fh(c.K)} h supp. (×${String(c.M).replace('.',',')})`:''}${isAdmin()&&R().taux>0?' · '+fe(c.T):''}</span>`;
+      :`<span class="big">${fh(c.L)} h</span><span class="sub">${c.nu?`équipe de nuit · toutes les heures ×${String(c.M).replace('.',',')}`:`${fh(c.J)} h normales${c.K?` + ${fh(c.K)} h supp. (×${String(c.M).replace('.',',')})`:''}`}${isAdmin()&&R().taux>0?' · '+fe(c.T):''}</span>`;
     const sv=$('#b-save',host),ok=!c.err&&d.tk&&c.L>0;
     sv.disabled=!ok;
     sv.textContent=!d.tk?'Choisir une tâche':c.err?'Jour non valide':c.L<=0?'Saisir des heures':o.saveLabel;
@@ -560,6 +641,7 @@ function mountForm(host,d,o){
     };
     $$('[data-day]',host).forEach(b=>b.onclick=()=>{const x=addDays(today(),+b.dataset.day);d.d=x;if(!d.hpTouched)d.hp=defaultHp(x);draw1()});
     $$('[data-rec]',host).forEach(b=>b.onclick=()=>pickTask(b.dataset.rec));
+    $$('[data-eq]',host).forEach(b=>b.onclick=()=>{d.nu=+b.dataset.eq;draw1()});
     $('#b-ph',host).onclick=()=>pickerSheet({title:'Tâche',items:taskItems(),placeholder:'Rechercher une tâche, un lot…',onPick:pickTask,create:TASK_CREATE});
     $$('[data-s]',host).forEach(b=>b.onclick=()=>setStep(b.dataset.s,+b.dataset.v));
     ['eff','hp','hs'].forEach(k=>$('#f-'+k,host).addEventListener('input',e=>{d[k]=num(e.target.value);if(k==='hp')d.hpTouched=true;upd()}));
@@ -575,10 +657,10 @@ function viewPointer(m){
   mountForm($('#fcard'),draft,{saveLabel:'Enregistrer le pointage',onSave:d=>saveEntry(d)});
 }
 function entryFrom(d,base){
-  return Object.assign({id:uid(),by:S.me||'',xl:0},base||{},{d:d.d,tk:d.tk,eff:+d.eff||0,hp:+d.hp||0,hs:+d.hs||0,obs:(d.obs||'').trim(),u:Date.now(),dt:1,xl:0});
+  return Object.assign({id:uid(),by:S.me||'',xl:0},base||{},{d:d.d,tk:d.tk,eff:+d.eff||0,hp:+d.hp||0,hs:+d.hs||0,nu:d.nu?1:0,obs:(d.obs||'').trim(),u:Date.now(),dt:1,xl:0});
 }
 async function saveEntry(d){
-  const dup=E().some(e=>e.d===d.d&&e.tk===d.tk&&e.eff===+d.eff&&e.hp===+d.hp&&(+e.hs||0)===(+d.hs||0)&&mine(e));
+  const dup=E().some(e=>e.d===d.d&&e.tk===d.tk&&e.eff===+d.eff&&e.hp===+d.hp&&(+e.hs||0)===(+d.hs||0)&&(e.nu?1:0)===(d.nu?1:0)&&mine(e));
   if(dup&&!await ask('Un pointage identique existe déjà ce jour-là. Ajouter quand même ?','Ajouter'))return;
   const e=entryFrom(d);
   S.entries.push(e);
@@ -613,7 +695,7 @@ function viewJournal(m){
     if(e.d!==cur){cur=e.d;h+=`<div class="day"><span>${esc(fShort(cur))}</span><b>${fh(sums(list.filter(x=>x.d===cur)).L)} h</b></div>`}
     const c=calc(e),t=tkMap.get(e.tk);
     const done=isAdmin()?e.xl:!e.dt;
-    h+=`<button class="row" data-id="${esc(e.id)}"><span class="m"><b>${esc(tname(e.tk))}</b><span>${esc(String(e.eff))} pers. × ${fh(e.hp)} h${e.hs?` · +${fh(e.hs)} h HS`:''}${e.by&&(isChef())?' · '+esc(e.by):''}${isAdmin()&&t&&!t.os?' · <span class="tag warn">sans OS</span>':''}</span>${done?`<span><span class="tag ok">${isAdmin()?'dans Excel':'envoyé'}</span></span>`:''}</span><span class="r"><b>${c.err?'—':fh(c.L)+' h'}</b>${c.err?'<span class="tag warn">dim.</span>':c.K?`<span class="tag">${fh(c.K)} h supp.</span>`:''}</span></button>`;
+    h+=`<button class="row" data-id="${esc(e.id)}"><span class="m"><b>${esc(tname(e.tk))}</b><span>${esc(String(e.eff))} pers. × ${fh(e.hp)} h${e.hs?` · +${fh(e.hs)} h HS`:''}${e.nu?' · <span class="tag">Nuit</span>':''}${e.by&&(isChef())?' · '+esc(e.by):''}${isAdmin()&&t&&!t.os?' · <span class="tag warn">sans OS</span>':''}</span>${done?`<span><span class="tag ok">${isAdmin()?'dans Excel':'envoyé'}</span></span>`:''}</span><span class="r"><b>${c.err?'—':fh(c.L)+' h'}</b>${c.err?'<span class="tag warn">dim.</span>':c.K?`<span class="tag">${fh(c.K)} h supp.</span>`:''}</span></button>`;
   });
   if(!cloudOn()||isAdmin())h+=`<div class="actions"><button class="btn brand" id="b-exp2" ${S.entries.length||S.tasks.some(t=>t.dt)?'':'disabled'}>${isAdmin()?'Exporter vers Excel / envoyer':'Envoyer à l\'administration'}</button></div>`;
   m.innerHTML=h;
@@ -625,7 +707,7 @@ function viewJournal(m){
 function editEntry(id){
   const e=S.entries.find(x=>x.id===id);if(!e)return;
   if(!isChef()&&e.by!==S.me){toast('Réservé au chef d\'équipe');return}
-  const d={id:e.id,d:e.d,tk:e.tk,eff:e.eff,hp:e.hp,hs:e.hs||0,obs:e.obs||'',hpTouched:true};
+  const d={id:e.id,d:e.d,tk:e.tk,eff:e.eff,hp:e.hp,hs:e.hs||0,nu:e.nu?1:0,obs:e.obs||'',hpTouched:true};
   openSheet('Modifier le pointage',sh=>{
     mountForm(sh.body,d,{saveLabel:'Enregistrer les modifications',
       onSave:dd=>{Object.assign(e,entryFrom(dd,e));save();closeSheet();setTimeout(draw,30);toast('Pointage modifié')},
@@ -637,9 +719,9 @@ function editEntry(id){
 const clean=s=>String(s??'').replace(/[\t\r\n]+/g,' ').replace(/"/g,"'");
 function toTSV(list){
   return list.filter(e=>!e.x).sort((a,b)=>a.d.localeCompare(b.d)||a.u-b.u).map(e=>{
-    const c=Array(18).fill('');
+    const c=Array(19).fill('');
     c[0]=dmy(e.d);c[3]=clean(tname(e.tk));c[5]=e.eff;c[6]=dec(e.hp);c[7]=e.hs?dec(e.hs):'';
-    c[17]=clean([e.by,e.obs].filter(Boolean).join(' · '));
+    c[17]=clean([e.by,e.obs].filter(Boolean).join(' · '));c[18]=e.nu?'Nuit':'';
     return c.join('\t');
   }).join('\n');
 }
@@ -647,7 +729,7 @@ function dataFile(list){
   const ids=new Set(list.map(e=>e.tk));
   const tasks=S.tasks.filter(t=>t.dt||ids.has(t.id)).map(t=>({id:t.id,n:t.n,g:t.g,s:t.s,t:t.t,loc:t.loc?1:0,a:t.a?1:0,by:t.by||'',u:t.u||0,x:t.x?1:0}));
   return JSON.stringify({app:'ptg-data',v:2,chantier:R().chantier,by:S.me||'',date:today(),
-    entries:list.map(({id,d,tk,eff,hp,hs,obs,by,u,x})=>({id,d,tk,eff,hp,hs,obs,by,u,x:x?1:0})),tasks});
+    entries:list.map(({id,d,tk,eff,hp,hs,obs,by,u,x,nu})=>({id,d,tk,eff,hp,hs,obs,by,u,x:x?1:0,nu:nu?1:0})),tasks});
 }
 function download(name,text,type='text/plain'){
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;
@@ -773,7 +855,7 @@ function taskSheet(id){
 /* ===== Administration : OS, budgets en heures, équipe, référentiel ===== */
 function viewAdmin(m){
   const queue=T().filter(t=>t.a).sort((a,b)=>(b.u||0)-(a.u||0));
-  const planQ=T().filter(t=>t.loc&&!t.px);
+  const planQ=T().filter(t=>t.loc&&!t.px),osQ=S.os.filter(o=>o.ox===0);
   /* heures par OS : référence Excel + pointages de l'appli */
   const grp=new Map(),g=n=>{if(!grp.has(n))grp.set(n,{n,cons:0,h0:0,mnt:0,kids:[]});return grp.get(n)};
   S.os.forEach(o=>{const k=groupOf(o.n),x=g(k);x.h0+=+o.h0||0;x.mnt+=+o.m||0;if(k!==o.n)x.kids.push(o.n)});
@@ -791,7 +873,7 @@ function viewAdmin(m){
     return `<div ${x.n?`data-os="${esc(x.n)}" role="button" tabindex="0"`:''}><div class="bar-h"><span>${name}${x.kids.length?` <span class="tag">+${x.kids.length} rattaché${x.kids.length>1?'s':''}</span>`:''}</span><b>${fh(x.tot)}${x.bud>0?' / '+fh(x.bud):''} h</b></div>
       ${x.bud>0?`<div class="bar"><i class="${over?'over':''}" style="width:${pct}%"></i></div><div class="hint" style="margin:3px 0 0">${over?'dépassement de '+fh(x.tot-x.bud)+' h':'reste '+fh(x.bud-x.tot)+' h'} · ${nf0.format(Math.round(x.tot/x.bud*100))} %${x.h0?` · dont ${fh(x.h0)} h déjà pointées`:''}${x.mnt?' · '+fe(x.mnt):''}</div>`:`<div class="hint" style="margin:3px 0 0">pas de budget${x.h0?` · dont ${fh(x.h0)} h déjà pointées`:''}</div>`}</div>`;
   }).join('')||'<div class="empty">Aucun OS dans le référentiel.</div>';
-  h+=`</div><p class="note">Touchez un OS pour corriger ses heures déjà pointées dans Excel.</p><div class="actions"><button class="btn" id="a-addos">Ajouter un OS</button></div></div>`;
+  h+=`</div><p class="note">Touchez un OS pour modifier son montant, sa désignation, ses heures déjà pointées dans Excel, son tonnage et son ratio objectif.</p><div class="actions"><button class="btn brand" id="a-addos">Ajouter un OS</button><button class="btn" id="a-osx" ${osQ.length?'':'disabled'}>Copier les nouveaux OS pour 1_Données (${osQ.length})</button></div>${osQ.length?'<p class="note">Colle dans 1_Données, tableau D, 1re cellule libre de la colonne N° OS (Collage spécial → Valeurs → Blancs non compris).</p>':''}</div>`;
   h+=`<div class="card"><h2>Équipe et accès</h2><p class="hint" style="margin-top:0">Les ouvriers et chefs d'équipe n'ont ni montants, ni OS, ni budget. Un code par profil.</p>
     <div class="actions"><button class="btn" id="a-codes">Modifier les codes d'accès</button><button class="btn brand" id="a-link">Envoyer l'appli à l'équipe (lien)</button><button class="btn" id="a-file">Exporter le référentiel équipe (fichier)</button></div></div>`;
   h+=`<div class="card" id="sync-card"></div>`;
@@ -806,10 +888,14 @@ function viewAdmin(m){
     if(await copyText(tsv)){planQ.forEach(t=>{t.px=1});save();toast(`${planQ.length} tâche${planQ.length>1?'s':''} copiée${planQ.length>1?'s':''} pour 2_Planning`);draw()}else toast('Copie impossible : autorisez le presse-papiers');
   };
   $$('[data-os]',m).forEach(b=>{
-    const go=()=>editOsH0(b.dataset.os);
+    const go=()=>editOs(b.dataset.os);
     b.onclick=go;b.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}};
   });
   $('#a-addos',m).onclick=async()=>{const n=await newOS('');if(n){toast('OS '+n+' ajouté');draw()}};
+  $('#a-osx',m).onclick=async()=>{
+    const tsv=osQ.map(o=>[o.n,clean(o.d),clean(o.t),o.m?String(o.m).replace('.',','):'','',o.r?dmy(o.r):'','',o.p||''].join('\t')).join('\n');
+    if(await copyText(tsv)){osQ.forEach(o=>{o.ox=1});save();toast(`${osQ.length} OS copié${osQ.length>1?'s':''} pour 1_Données`);draw()}else toast('Copie impossible : autorisez le presse-papiers');
+  };
   $('#a-codes',m).onclick=()=>setCodes(false);
   $('#a-link',m).onclick=shareTeamLink;
   $('#a-file',m).onclick=async()=>{
@@ -867,7 +953,7 @@ async function unpack(t){
 }
 function teamRef(){
   const r=R();
-  return{app:'ptg-ref',v:2,scope:'team',chantier:r.chantier,client:r.client,seuils:r.seuils,coefs:r.coefs,feries:r.feries,date:today(),
+  return{app:'ptg-ref',v:2,scope:'team',chantier:r.chantier,client:r.client,seuils:r.seuils,coefs:r.coefs,cn:r.cn||2,feries:r.feries,date:today(),
     phases:T().map(t=>({id:t.id,n:t.n,g:t.g,s:t.s,t:t.t,hb:t.hb||0,h0:t.h0||0,loc:t.loc?1:0,a:t.a?1:0,by:t.by||'',u:t.u||0})),
     acc:S.acc?{salt:S.acc.salt,h:{o:S.acc.h.o,c:S.acc.h.c}}:null};
 }
@@ -885,16 +971,16 @@ function cleanRef(o){
   const sa=(a,d)=>Array.isArray(a)&&a.length===7&&a.every(x=>Number.isFinite(+x))?a.map(Number):d;
   const full=o.scope!=='team';
   return{scope:full?'full':'team',chantier:t(o.chantier),client:t(o.client),taux:full&&Number.isFinite(+o.taux)&&+o.taux>0?+o.taux:0,
-    seuils:sa(o.seuils,[8,8,8,8,6,0,0]),coefs:sa(o.coefs,[1.25,1.25,1.25,1.25,1.25,1.75,1]),
+    seuils:sa(o.seuils,[8,8,8,8,6,0,0]),coefs:sa(o.coefs,[1.25,1.25,1.25,1.25,1.25,1.75,1]),cn:Number.isFinite(+o.cn)&&+o.cn>=1&&+o.cn<=5?+o.cn:2,
     feries:(o.feries||[]).slice(0,400).filter(f=>f&&/^\d{4}-\d{2}-\d{2}$/.test(f.d)).map(f=>({d:f.d,l:t(f.l,60)})),
     phases:o.phases.slice(0,2000).filter(p=>p&&p.n).map(p=>({id:t(p.id||'t'+fnv(String(p.n)),40),n:t(p.n,120),g:t(p.g,80),s:t(p.s,30),t:t(p.t,30),os:full?t(p.os,30):'',hb:+p.hb||0,h0:+p.h0||0,loc:p.loc?1:0,a:p.a?1:0,by:t(p.by,40),u:+p.u||0})),
-    os:full&&Array.isArray(o.os)?o.os.slice(0,2000).filter(x=>x&&x.n).map(x=>({n:t(x.n,30),d:t(x.d),t:t(x.t,30),m:+x.m||0,p:t(x.p,30),h0:+x.h0||0})):[],
+    os:full&&Array.isArray(o.os)?o.os.slice(0,2000).filter(x=>x&&x.n).map(x=>({n:t(x.n,30),d:t(x.d),t:t(x.t,30),m:+x.m||0,p:t(x.p,30),h0:+x.h0||0,...(/^\d{4}-\d{2}-\d{2}$/.test(x.r||'')?{r:x.r}:{}),...(+x.tn>0&&+x.rt>0?{tn:+x.tn,rt:+x.rt,pv:x.pv===0?0:1}:{})})):[],
     acc:o.acc&&o.acc.salt&&o.acc.h&&o.acc.h.o&&o.acc.h.c?{salt:t(o.acc.salt,30),h:{o:t(o.acc.h.o,80),c:t(o.acc.h.c,80)}}:null,date:t(o.date,10)};
 }
 function applyRef(nr){
   const r=S.ref,refMs=nr.date?Date.parse(nr.date)||0:0;
   if(nr.chantier)r.chantier=nr.chantier;if(nr.client)r.client=nr.client;
-  r.seuils=nr.seuils;r.coefs=nr.coefs;r.feries=nr.feries;r.date=nr.date;
+  r.seuils=nr.seuils;r.coefs=nr.coefs;r.cn=nr.cn||2;r.feries=nr.feries;r.date=nr.date;
   if(nr.scope==='full'&&nr.taux>0)r.taux=nr.taux;
   nr.phases.forEach(p=>{
     const l=tkMap.get(p.id);
@@ -955,7 +1041,7 @@ function mergeData(o){
   });
   (Array.isArray(o.entries)?o.entries:[]).slice(0,50000).forEach(e=>{
     if(!e||!e.id||!/^\d{4}-\d{2}-\d{2}$/.test(e.d)||!e.tk)return;
-    const inc={id:String(e.id).slice(0,40),d:e.d,tk:String(e.tk).slice(0,40),eff:+e.eff||0,hp:+e.hp||0,hs:+e.hs||0,obs:String(e.obs||'').slice(0,500),by:String(e.by||o.by||'').slice(0,40),u:+e.u||Date.now(),x:e.x?1:0};
+    const inc={id:String(e.id).slice(0,40),d:e.d,tk:String(e.tk).slice(0,40),eff:+e.eff||0,hp:+e.hp||0,hs:+e.hs||0,obs:String(e.obs||'').slice(0,500),by:String(e.by||o.by||'').slice(0,40),u:+e.u||Date.now(),x:e.x?1:0,nu:e.nu?1:0};
     if(!tkMap.has(inc.tk)){S.tasks.push({id:inc.tk,n:'(tâche inconnue)',g:'',s:'En cours',t:'Initial',os:'',hb:0,h0:0,loc:1,a:1,px:0,dt:0,u:0});index()}
     const l=S.entries.find(x=>x.id===inc.id);
     if(!l){S.entries.push(Object.assign({dt:cloudOn()?1:0,xl:0},inc));ne++}
@@ -1075,7 +1161,7 @@ function viewReglages(m){
     const ids=visibleEntries().filter(e=>isAdmin()?e.xl:!e.dt).map(e=>e.id);
     if(!ids.length){toast('Aucun pointage déjà envoyé');return}
     if(await ask(`Supprimer les ${ids.length} pointage${ids.length>1?'s':''} déjà ${isAdmin()?'copiés dans Excel':'envoyés'} de ce téléphone ?`,'Supprimer',true)){
-      const s=new Set(ids);S.entries=S.entries.filter(e=>!s.has(e.id));save();draw();toast('Supprimés');
+      const s=new Set(ids);bankHours(S.entries.filter(e=>s.has(e.id)));S.entries=S.entries.filter(e=>!s.has(e.id));save();draw();toast('Supprimés');
     }
   };
   const all=$('#s-all',m);
@@ -1085,6 +1171,92 @@ function viewReglages(m){
   };
   $$('[data-th]',m).forEach(b=>b.onclick=()=>{S.theme=b.dataset.th;save();theme();draw()});
   if(deferred){$('#inst',m).hidden=false;$('#s-inst',m).onclick=async()=>{deferred.prompt();await deferred.userChoice;deferred=null;draw()}}
+}
+/* ===== Performance : ratio heures / tonne =====
+   Objectif (saisi par l'administrateur sur l'OS) : tonnage et ratio h/t. Les chefs et l'administrateur renseignent les tonnes
+   montées (cumul). Heures prévues pour les tonnes montées = tonnes × ratio ; on les compare aux heures réellement pointées.
+   Chaque appareil calcule lui-même : pointages et tâches sont déjà partagés ; la base ne publie pour l'équipe que
+   le nom de l'OS, le tonnage, le ratio, les heures d'avant l'appli et les tâches concernées (jamais de montant). */
+const pkey=n=>'p'+fnv(String(n))+fnv(String(n)+'#');
+const perfOn=o=>+o.tn>0&&+o.rt>0;
+const PERF_TOL=0.10;
+function perfWanted(){ /* ce que l'administrateur publie pour l'équipe : clé -> {d,tn,rt,h0,tk} */
+  const by=new Map();T().forEach(t=>{if(t.os){if(!by.has(t.os))by.set(t.os,[]);by.get(t.os).push(t.id)}});
+  const w=new Map();
+  S.os.forEach(o=>{if(perfOn(o)&&o.pv!==0)w.set(pkey(o.n),{d:String(o.d||'Sans désignation').slice(0,200),tn:+o.tn,rt:+o.rt,h0:r2(+o.h0||0),tk:(by.get(o.n)||[]).slice().sort()})});
+  return w;
+}
+function perfSource(){
+  if(S.role==='admin'){
+    const by=new Map();T().forEach(t=>{if(t.os){if(!by.has(t.os))by.set(t.os,[]);by.get(t.os).push(t.id)}});
+    return S.os.filter(o=>perfOn(o)&&(role()==='admin'||o.pv!==0)).map(o=>({k:pkey(o.n),n:o.n,d:o.d||'Sans désignation',tn:+o.tn,rt:+o.rt,h0:+o.h0||0,tk:by.get(o.n)||[],pv:o.pv!==0}));
+  }
+  return (S.perfC||[]).map(x=>Object.assign({n:'',pv:true},x));
+}
+function perfRows(){
+  const src=perfSource();if(!src.length)return [];
+  const hb=hoursByTask(E()),last=new Map();
+  E().forEach(e=>{if(!last.has(e.tk)||e.d>last.get(e.tk))last.set(e.tk,e.d)});
+  return src.map(s=>{
+    const hp=r2(s.h0+s.tk.reduce((a,id)=>a+(hb.get(id)||0),0)),pg=S.prog[s.k],ts=pg&&+pg.v>0?+pg.v:0;
+    const prev=r2(ts*s.rt),ecart=r2(hp-prev);
+    const st=ts>0?(hp<=prev?'ok':hp<=prev*(1+PERF_TOL)?'warn':'bad'):'na';
+    const ld=s.tk.reduce((a,id)=>{const d=last.get(id)||'';return d>a?d:a},'');
+    return Object.assign({},s,{hp,ts,prev,ecart,st,ld,pg,ratio:ts>0?hp/ts:0,pct:s.tn>0?ts/s.tn*100:0});
+  }).sort((a,b)=>b.ld.localeCompare(a.ld)||a.d.localeCompare(b.d));
+}
+const f1=n=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1}).format(r2(n));
+const PF_PILL={ok:'Dans l\'objectif',warn:'À surveiller',bad:'Au-dessus',na:'Tonnes à saisir'};
+function perfCard(x){
+  const adm=isAdmin(),canEdit=isChef();
+  const sub=[adm&&x.n?'OS '+x.n:'',fh(x.tn)+' t','objectif '+fh(x.rt)+' h/t'].filter(Boolean).join(' · ');
+  const bar=Math.max(0,Math.min(100,x.pct));
+  let h=`<div class="card pf" data-k="${esc(x.k)}"><div class="pf-h"><div style="min-width:0"><b>${esc(x.d)}</b><small>${esc(sub)}${adm&&!x.pv?' · <span class="tag warn">non visible équipe</span>':''}</small></div><span class="pill ${x.st}">${PF_PILL[x.st]}</span></div>
+    <div class="pf-bar" role="img" aria-label="${fh(x.ts)} tonnes montées sur ${fh(x.tn)}"><i class="${x.st}" style="width:${bar}%"></i></div>
+    <div class="pf-sub"><span>${x.ts>0?fh(x.ts)+' t montées sur '+fh(x.tn):'Aucune tonne saisie'}</span><span>${x.ts>0?nf0.format(Math.round(x.pct))+' %':''}</span></div>
+    <div class="pf-t"><div><small>Pointées</small><b>${fh(x.hp)} h</b></div><div><small>${x.ts>0?'Prévues pour '+fh(x.ts)+' t':'Prévues au total'}</small><b>${fh(x.ts>0?x.prev:x.tn*x.rt)} h</b></div></div>`;
+  if(x.ts>0){
+    const e=x.ecart,cls=e<0?'ok':e>0?(x.st==='warn'?'warn':'bad'):'ok';
+    h+=`<div class="pf-r">Ratio actuel <b>${f1(x.ratio)} h/t</b> · <span class="${cls}">${e<0?fh(-e)+' h d\'avance':e>0?fh(e)+' h de retard':'pile dans l\'objectif'}</span></div>`;
+  }else h+=`<div class="pf-r pf-none">${canEdit?'Saisissez les tonnes montées pour voir l\'écart.':'En attente des tonnes montées (chef d\'équipe).'}</div>`;
+  if(x.pg&&x.pg.by)h+=`<div class="hint" style="margin:6px 0 0">Tonnes saisies par ${esc(x.pg.by)}${x.pg.u?' · '+esc(ago(x.pg.u)):''}</div>`;
+  if(canEdit)h+=`<button class="btn sm" data-pg="${esc(x.k)}" style="width:100%;margin-top:12px">${x.ts>0?'Mettre à jour les tonnes montées':'Saisir les tonnes montées'}</button>`;
+  return h+'</div>';
+}
+function viewPerf(m){
+  const rows=perfRows();
+  let h='';
+  if(isAdmin()&&CL.perfDenied)h+=`<div class="banner"><span>Les règles Firebase ne sont pas à jour : l'équipe ne voit pas encore cet onglet. Republiez regles_firebase.json (Realtime Database → Règles).</span></div>`;
+  h+=rows.map(perfCard).join('')||'<div class="empty"><b>Rien à afficher</b>Aucun OS avec tonnage et ratio.</div>';
+  h+=`<p class="note">Heures pointées comparées aux heures prévues pour les tonnes déjà montées (tonnes × ratio objectif). Vert : dans l'objectif · orange : jusqu'à 10 % au-dessus · rouge : au-delà.</p>`;
+  m.innerHTML=h;
+  $$('[data-pg]',m).forEach(b=>b.onclick=()=>editProg(b.dataset.pg));
+}
+async function editProg(k){
+  const x=perfRows().find(r=>r.k===k);if(!x||!isChef())return;
+  const v=await dialog(`<h2 style="margin:0 0 4px;font-size:1.05rem">Tonnes montées</h2>
+    <p class="hint" style="margin:0">${esc(x.d)} · tonnage prévu ${fh(x.tn)} t</p>
+    <span class="lab">Total monté depuis le début (t)</span>
+    <input type="number" id="pg-v" inputmode="decimal" step="any" min="0" value="${x.ts>0?esc(x.ts):''}" placeholder="ex. 9">
+    <p class="hint" style="margin:6px 0 0">Cumul de l'OS, pas seulement la journée. Prévu : ${fh(x.tn)} t.</p>
+    <div class="actions row" style="margin-top:16px"><button class="btn" data-v="0">Annuler</button><button class="btn brand" data-v="1">Enregistrer</button></div>`,
+  (b,done)=>{
+    const i=$('#pg-v',b);setTimeout(()=>i.focus(),30);
+    const go=()=>{const n=i.value.trim()===''?0:num(i.value);if(!(n>=0&&n<=1e6)){toast('Tonnage invalide');i.focus();return}done(n)};
+    $$('button',b).forEach(y=>y.onclick=()=>y.dataset.v==='1'?go():done(null));
+    b.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT')go()});
+  });
+  if(v===null||v===undefined)return;
+  const old=S.prog[k];
+  S.prog[k]={v:r2(v),u:Date.now(),by:S.me||'?',dt:1,ps:old?old.ps:0};
+  save();toast(v>0?fh(v)+' t montées enregistrées':'Tonnes remises à zéro');draw();
+}
+/* heures des pointages retirés de l'appli (déjà dans Excel) : reportées sur « heures déjà pointées » de l'OS pour ne pas fausser budget ni ratio */
+function bankHours(list){
+  if(S.role!=='admin')return;
+  const add=new Map();
+  list.forEach(e=>{if(e.x)return;const c=calc(e),t=tkMap.get(e.tk);if(c.err||!t||!t.os||!osMap.has(t.os))return;add.set(t.os,(add.get(t.os)||0)+c.L)});
+  add.forEach((h,n)=>{const o=osMap.get(n);o.h0=r2((+o.h0||0)+h);o.u=Date.now();o.dt=1});
 }
 function theme(){
   const t=S.theme,h=document.documentElement;
@@ -1103,7 +1275,7 @@ addEventListener('appinstalled',()=>{deferred=null});
 const cloudOn=()=>!!(S.cloud&&S.cloud.on);
 const RKEY={o:'ouvrier',c:'chef',a:'admin'};
 class CErr extends Error{constructor(kind,msg,extra){super(msg||kind);this.kind=kind;Object.assign(this,extra||{})}}
-const CL={tok:'',exp:0,status:'off',msg:'',fix:'',m:{ch:{},adm:{}},snap:{ch:0,adm:0},es:{},gen:0,busy:false,pushing:false,retry:0,timers:{},last:0,lastEv:0,claimed:false,refused:0,poll:false,sseFail:0,dirty:new Set(),authP:null,gateMsg:''};
+const CL={tok:'',exp:0,status:'off',msg:'',fix:'',m:{ch:{},adm:{}},snap:{ch:0,adm:0},es:{},gen:0,busy:false,pushing:false,retry:0,timers:{},last:0,lastEv:0,claimed:false,refused:0,poll:false,sseFail:0,dirty:new Set(),authP:null,gateMsg:'',noPerf:false,perfDenied:false};
 const okId=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{1,40}$/.test(s);
 const okKey=s=>String(s).replace(/[.$#\[\]\/%]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase().padStart(2,'0')).slice(0,60);
 const toArr=v=>Array.isArray(v)?v:(v&&typeof v==='object'?Object.keys(v).sort((a,b)=>a-b).map(k=>v[k]):[]);
@@ -1194,7 +1366,7 @@ function setPath(name,path,val){
   const last=parts[parts.length-1];
   if(val===null||val===undefined)delete n[last];else n[last]=val;
 }
-const SECS={ch:['ref','tasks','ent'],adm:['acc','mem','os','tko','taux']};
+const SECS={ch:['ref','tasks','ent','perf','prog'],adm:['acc','mem','os','tko','taux']};
 function applySSE(name,path,data){
   setPath(name,path,data);
   const parts=String(path).split('/').filter(Boolean);
@@ -1229,7 +1401,7 @@ function mergeEntries(){
   for(const id of Object.keys(re)){
     const r=re[id];if(!r||typeof r!=='object'||!/^\d{4}-\d{2}-\d{2}$/.test(r.d||'')||!r.tk||!okId(id))continue;
     const ru=+r.u||0,l=byId.get(id);
-    const f={d:r.d,tk:String(r.tk),eff:+r.eff||0,hp:+r.hp||0,hs:+r.hs||0,obs:String(r.obs||''),by:String(r.by||''),x:r.x?1:0};
+    const f={d:r.d,tk:String(r.tk),eff:+r.eff||0,hp:+r.hp||0,hs:+r.hs||0,nu:r.nu?1:0,obs:String(r.obs||''),by:String(r.by||''),x:r.x?1:0};
     if(!l){S.entries.push(Object.assign({id,dt:0,xl:0,ps:1,u:ru},f));ch=true;continue}
     l.ps=1;
     if(ru>(l.u||0)){Object.assign(l,f,{u:ru,dt:0,xl:0});ch=true}
@@ -1246,10 +1418,32 @@ function mergeOS(){
   for(const k of Object.keys(ro)){
     const r=ro[k];if(!r||typeof r!=='object'||!r.n)continue;
     const ru=+r.u||0,l=osMap.get(String(r.n));
-    const f={n:String(r.n),d:String(r.d||''),t:String(r.t||'Montage'),m:+r.m||0,p:String(r.p||''),h0:+r.h0||0};
+    const f={n:String(r.n),d:String(r.d||''),t:String(r.t||'Montage'),m:+r.m||0,p:String(r.p||''),h0:+r.h0||0,r:/^\d{4}-\d{2}-\d{2}$/.test(r.r||'')?r.r:'',tn:+r.tn>0?+r.tn:0,rt:+r.rt>0?+r.rt:0,pv:r.pv===0?0:1};
     if(!l){const no=Object.assign({},f,{u:ru,dt:0,ps:1});S.os.push(no);osMap.set(f.n,no);ch=true;continue}
     l.ps=1;
     if(ru>(l.u||0)){Object.assign(l,f,{u:ru,dt:0});ch=true}
+  }
+  return ch;
+}
+function mergePerf(){ /* chefs et ouvriers : copie locale de ce que l'administration publie (pour l'onglet Perf., y compris hors ligne) */
+  if(S.role==='admin')return false;
+  const rp=CL.m.ch.perf||{},out=[];
+  for(const k of Object.keys(rp).sort()){
+    const r=rp[k];if(!r||typeof r!=='object'||!/^p[a-z0-9]{2,30}$/.test(k))continue;
+    const tn=+r.tn,rt=+r.rt;if(!(tn>0&&rt>0))continue;
+    out.push({k,d:String(r.d||''),tn,rt,h0:+r.h0||0,tk:toArr(r.tk).map(String).filter(okId)});
+  }
+  if(JSON.stringify(out)===JSON.stringify(S.perfC||[]))return false;
+  S.perfC=out;return true;
+}
+function mergeProg(){ /* tonnes montées : la plus récente gagne */
+  const rp=CL.m.ch.prog||{};let ch=false;
+  for(const k of Object.keys(rp)){
+    const r=rp[k];if(!r||typeof r!=='object'||!/^p[a-z0-9]{2,30}$/.test(k))continue;
+    const ru=+r.u||0,v=Math.max(0,+r.v||0),by=String(r.by||'').slice(0,40),l=S.prog[k];
+    if(!l){S.prog[k]={v,u:ru,by,dt:0,ps:1};ch=true;continue}
+    l.ps=1;
+    if(ru>(l.u||0)){Object.assign(l,{v,u:ru,by,dt:0});ch=true}
   }
   return ch;
 }
@@ -1281,6 +1475,7 @@ function mergeRef(){
   x.chantier=String(r.chantier||x.chantier);x.client=String(r.client||'');
   if(sz.length===7&&sz.every(Number.isFinite))x.seuils=sz;
   if(cf.length===7&&cf.every(Number.isFinite))x.coefs=cf;
+  if(Number.isFinite(+r.cn)&&+r.cn>=1&&+r.cn<=5)x.cn=+r.cn;
   x.feries=toArr(r.feries).filter(f=>f&&/^\d{4}-\d{2}-\d{2}$/.test(f.d)).map(f=>({d:f.d,l:String(f.l||'')}));
   x.date=String(r.date||'');x.u=ru;
   return true;
@@ -1292,6 +1487,8 @@ function doMerge(){
   if(s.has('ch:ref'))ch=mergeRef()||ch;
   if(s.has('ch:tasks'))ch=mergeTasks()||ch;
   if(s.has('ch:ent'))ch=mergeEntries()||ch;
+  if(s.has('ch:perf'))ch=mergePerf()||ch;
+  if(s.has('ch:prog'))ch=mergeProg()||ch;
   if(s.has('adm:os'))ch=mergeOS()||ch;
   if(s.has('adm:tko')||s.has('ch:tasks'))ch=mergeTko()||ch;
   if(s.has('adm:taux'))ch=mergeTaux()||ch;
@@ -1317,9 +1514,12 @@ const tkPayload=t=>{
   }
   return p;
 };
-const enPayload=e=>{const p={d:e.d,tk:e.tk,eff:+e.eff||0,hp:+e.hp||0,hs:+e.hs||0,obs:String(e.obs||'').slice(0,500),by:String(e.by||S.me||'?').slice(0,40),u:e.u||Date.now()};if(e.x)p.x=1;return p};
-const osPayload=o=>({n:o.n,d:String(o.d||'').slice(0,200),t:o.t||'Montage',m:+o.m||0,p:o.p||'',h0:+o.h0||0,u:o.u||Date.now()});
-const refPayload=()=>{const r=R(),p={chantier:r.chantier||'Chantier',seuils:r.seuils.slice(0,7),coefs:r.coefs.slice(0,7),u:r.u||Date.now()};
+const enPayload=e=>{const p={d:e.d,tk:e.tk,eff:+e.eff||0,hp:+e.hp||0,hs:+e.hs||0,obs:String(e.obs||'').slice(0,500),by:String(e.by||S.me||'?').slice(0,40),u:e.u||Date.now()};if(e.x)p.x=1;if(e.nu)p.nu=1;return p};
+const osPayload=o=>{const p={n:o.n,d:String(o.d||'').slice(0,200),t:o.t||'Montage',m:+o.m||0,p:o.p||'',h0:+o.h0||0,r:o.r||'',u:o.u||Date.now()};
+  if(+o.tn>0&&+o.rt>0){p.tn=+o.tn;p.rt=+o.rt;p.pv=o.pv===0?0:1} /* champs absents tant qu'aucun ratio : compatible avec d'anciennes règles */
+  return p};
+const samePerf=(a,b)=>!!a&&typeof a==='object'&&String(a.d??'')===b.d&&+a.tn===b.tn&&+a.rt===b.rt&&(+a.h0||0)===b.h0&&toArr(a.tk).join('|')===b.tk.join('|');
+const refPayload=()=>{const r=R(),p={chantier:r.chantier||'Chantier',seuils:r.seuils.slice(0,7),coefs:r.coefs.slice(0,7),cn:r.cn||2,u:r.u||Date.now()};
   if(r.client)p.client=r.client;if(r.date)p.date=r.date;if((r.feries||[]).length)p.feries=r.feries.slice(0,400).map(f=>{const o={d:f.d};if(f.l)o.l=String(f.l).slice(0,60);return o});return p};
 function collect(){
   const adm=S.role==='admin',ch={},ad={},items=[];
@@ -1334,6 +1534,16 @@ function collect(){
     if(adm){const rm=String((CL.m.adm.tko||{})[t.id]||'');if((t.os||'')!==rm){ad['tko/'+t.id]=t.os||null;items.push({n:'adm',k:'tko/'+t.id,kind:'tko',o:t,v:t.os||''})}}
   }
   if(adm)for(const o of S.os){if(o.dt!==1||!room())continue;ad['os/'+okKey(o.n)]=osPayload(o);items.push({n:'adm',k:'os/'+okKey(o.n),kind:'os',o,u:o.u,p:osPayload(o)});n++}
+  if(S.role!=='ouvrier')for(const k of Object.keys(S.prog)){
+    const g=S.prog[k];if(!g||g.dt!==1||!room())continue;
+    const p={v:+g.v||0,by:String(g.by||'?').slice(0,40)||'?',u:g.u||Date.now()};
+    ch['prog/'+k]=p;items.push({n:'ch',k:'prog/'+k,kind:'g',o:g,u:g.u,p});n++;
+  }
+  if(adm&&!CL.noPerf&&CL.snap.ch){ /* ce que l'équipe voit dans Perf. : réconcilié avec la base (comme le lien tâche→OS) */
+    const want=perfWanted(),have=CL.m.ch.perf||{};
+    for(const [k,p] of want){if(!room())break;if(!samePerf(have[k],p)){ch['perf/'+k]=p;items.push({n:'ch',k:'perf/'+k,kind:'perf',p});n++}}
+    for(const k of Object.keys(have)){if(!room())break;if(!want.has(k)){ch['perf/'+k]=null;items.push({n:'ch',k:'perf/'+k,kind:'perf',p:null});n++}}
+  }
   for(const e of S.entries){
     if(e.dt!==1||!room())continue;
     if(!okId(e.id)){e.dt=2;continue}
@@ -1360,12 +1570,15 @@ async function sendJob(job){
   for(const it of job.items){
     const refused=bad.has(it.n+':'+it.k);
     if(refused){
+      if(it.kind==='perf'){if(!CL.perfDenied)toast('Règles Firebase à mettre à jour pour l\'onglet Perf. (voir LISEZMOI)');CL.noPerf=true;CL.perfDenied=true;continue}
+      if(it.kind==='g'||(it.kind==='os'&&+it.o.tn>0))CL.perfDenied=true;
       CL.refused++;
       if(it.o)it.o.dt=2;
       if(it.kind==='ref')S.cloud.rd=0;if(it.kind==='taux')S.cloud.td=0;if(it.kind==='acc')S.cloud.ad=0;
       continue;
     }
-    if(it.kind==='t'||it.kind==='e'||it.kind==='os'){if(it.o.u===it.u)it.o.dt=0;it.o.ps=1;mirrorSet(it.n,it.k,it.p)}
+    if(it.kind==='t'||it.kind==='e'||it.kind==='os'||it.kind==='g'){if(it.o.u===it.u)it.o.dt=0;it.o.ps=1;mirrorSet(it.n,it.k,it.p)}
+    else if(it.kind==='perf'){mirrorSet('ch',it.k,it.p);CL.perfDenied=false}
     else if(it.kind==='tko')mirrorSet('adm',it.k,it.v||null);
     else if(it.kind==='ref'){if(R().u===it.u)S.cloud.rd=0;mirrorSet('ch','ref',refPayload())}
     else if(it.kind==='taux'){S.cloud.td=0;mirrorSet('adm','taux',R().taux||0)}
@@ -1393,7 +1606,7 @@ function kick(){
 }
 const pendingPush=()=>{
   if(!cloudOn())return 0;
-  let n=S.entries.filter(e=>e.dt===1).length+S.tasks.filter(t=>t.dt===1).length;
+  let n=S.entries.filter(e=>e.dt===1).length+S.tasks.filter(t=>t.dt===1).length+(S.role!=='ouvrier'?Object.values(S.prog).filter(g=>g&&g.dt===1).length:0);
   if(S.role==='admin')n+=S.os.filter(o=>o.dt===1).length+(S.cloud.rd?1:0)+(S.cloud.td?1:0)+(S.cloud.ad?1:0);
   return n;
 };
@@ -1460,7 +1673,7 @@ function startPoll(){
 }
 async function start(){
   if(!cloudOn()||!S.role||CL.busy)return;
-  stop();CL.busy=true;
+  stop();CL.busy=true;CL.noPerf=false;
   setStatus(navigator.onLine===false?'offline':'wait');
   const gen=CL.gen;
   try{
@@ -1486,7 +1699,7 @@ document.addEventListener('visibilitychange',()=>{
     else kick();
   }
 });
-const syncNow=()=>{if(!cloudOn())return;CL.retry=0;CL.poll=false;CL.claimed=false;start()};
+const syncNow=()=>{if(!cloudOn())return;CL.perfDenied=false;S.os.forEach(o=>{if(o.dt===2&&+o.tn>0)o.dt=1});Object.values(S.prog).forEach(g=>{if(g.dt===2)g.dt=1});CL.retry=0;CL.poll=false;CL.claimed=false;start()};
 
 /* ----- état affiché ----- */
 const SYNC_L={live:'en ligne',wait:'connexion…',offline:'hors ligne',denied:'accès refusé',err:'erreur',off:''};
@@ -1502,7 +1715,7 @@ function dlgOpen(){return !!$('.dlg-back')}
 function typing(){const a=document.activeElement;return !!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.closest('#main'))}
 function softDraw(){
   if(!S.role||(!S.acc&&!cloudOn()))return;
-  if(tab==='pointer'){paintSync();const wk=weekStart(today());const tn=$('.top-n b');if(tn)tn.textContent=fh(visibleEntries().filter(e=>e.d>=wk&&e.d<=addDays(wk,6)).reduce((a,e)=>a+(calc(e).L||0),0))+' h';return}
+  if(tab==='pointer'&&$$('.tab').length===tabsFor().length){paintSync();const wk=weekStart(today());const tn=$('.top-n b');if(tn)tn.textContent=fh(visibleEntries().filter(e=>e.d>=wk&&e.d<=addDays(wk,6)).reduce((a,e)=>a+(calc(e).L||0),0))+' h';return}
   if(sheets.length||dlgOpen()||typing()){redrawQ=true;return}
   draw();
 }
@@ -1546,7 +1759,7 @@ async function activateCloud(text,code){
     CL.claimed=true;
   }catch(e){S.cloud=prev;save();throw e}
   S.cloud.on=1;
-  S.tasks.forEach(t=>{t.dt=1;t.ps=0});S.os.forEach(o=>{o.dt=1;o.ps=0});S.entries.forEach(e=>{e.dt=1;e.ps=0});
+  S.tasks.forEach(t=>{t.dt=1;t.ps=0});S.os.forEach(o=>{o.dt=1;o.ps=0});S.entries.forEach(e=>{e.dt=1;e.ps=0});Object.values(S.prog).forEach(g=>{g.dt=1;g.ps=0});
   R().u=Date.now();save();
   CL.poll=false;CL.retry=0;start();
 }
@@ -1554,7 +1767,7 @@ function joinCloud(c){
   stop();CL.tok='';CL.exp=0;CL.claimed=false;CL.m={ch:{},adm:{}};
   S.cloud={on:1,url:c.url,key:c.key,cid:c.cid,salt:c.salt,uid:'',rt:'',rk:'',pr:'',rd:0,td:0,ad:0};
   if(c.chantier)S.ref.chantier=c.chantier;
-  S.entries.forEach(e=>{e.ps=0});S.tasks.forEach(t=>{t.ps=0});
+  S.entries.forEach(e=>{e.ps=0});S.tasks.forEach(t=>{t.ps=0});S.prog={};S.perfC=[];
   S.acc=null;S.role=null;S.viewAs='';
   save();
 }
@@ -1592,6 +1805,7 @@ async function cloudPurge(days){
   const body={};old.slice(0,400).forEach(e=>{body['ent/'+e.id]=null});
   await dbq('PATCH',cpath(''),body);
   const ids=new Set(old.slice(0,400).map(e=>e.id));
+  bankHours(old.slice(0,400));
   ids.forEach(id=>setPath('ch','ent/'+id,null));
   S.entries=S.entries.filter(e=>!ids.has(e.id));save();
   return ids.size;
@@ -1617,14 +1831,10 @@ function recapText(){
   L.push(`${r.chantier||'Chantier'}${r.client?' · '+r.client:''}`,`Référentiel du ${r.date?dmy(r.date):'—'}`,'');
   L.push(`Taux horaire : ${f2(r.taux)} €/h`,'Horaires (seuil h/pers. · coefficient HS · €/h HS) :');
   JOURS.forEach((j,i)=>L.push(`  ${j} : ${r.seuils[i]} h · ×${String(r.coefs[i]).replace('.',',')} · ${f2((r.taux||0)*r.coefs[i])} €/h`));
+  L.push(`  Équipe de nuit : toutes les heures ×${String(r.cn||2).replace('.',',')} · ${f2((r.taux||0)*(r.cn||2))} €/h`);
   L.push('',`Jours fériés (${(r.feries||[]).length}) : `+(r.feries||[]).map(f=>dmy(f.d)+' '+f.l).join(' ; '),'','OS :');
-  os.forEach(x=>L.push(`  ${x.o.n} · ${x.o.d||''} · ${x.o.t||''} · ${fe(x.o.m)} · budget ${fh(x.bud)} h · Excel ${fh(x.o.h0)} h · appli ${fh(x.app)} h · reste ${fh(x.left)} h${x.o.p?' · rattaché à '+x.o.p:''}`));
+  os.forEach(x=>L.push(`  ${x.o.n} · ${x.o.d||''} · ${x.o.t||''} · ${fe(x.o.m)} · budget ${fh(x.bud)} h · Excel ${fh(x.o.h0)} h · appli ${fh(x.app)} h · reste ${fh(x.left)} h${x.o.p?' · rattaché à '+x.o.p:''}${x.o.tn>0&&x.o.rt>0?` · ${fh(x.o.tn)} t · objectif ${fh(x.o.rt)} h/t`:''}`));
   return L.join('\n');
-}
-async function editOsH0(n){
-  const o=osMap.get(n);if(!o)return;
-  const v=await promptText(`OS ${o.n} · heures déjà pointées dans Excel`,{value:String(o.h0||0),type:'number',hint:'Cumul des heures de cet OS saisies dans le classeur avant l\'appli.'});
-  if(v!==null){o.h0=Math.max(0,num(v));o.u=Date.now();o.dt=1;save();draw()}
 }
 function viewBase(m){
   const r=R(),taux=r.taux||0,ts=T(),hbt=hoursByTask(E());
@@ -1645,19 +1855,21 @@ function viewBase(m){
     <span class="lab">Horaires, heures supplémentaires et tarifs</span>
     <div class="tbl head"><span>Jour</span><span>Seuil h</span><span>Coef. HS</span><span>HN €/h</span><span>HS €/h</span></div>
     ${JOURS.map((j,i)=>{const sz=r.seuils[i],cf=r.coefs[i];return `<div class="tbl"><span>${j.slice(0,3)}.</span><input type="number" inputmode="decimal" step="any" data-sz="${i}" value="${esc(sz)}" aria-label="${j} : seuil en heures"><input type="number" inputmode="decimal" step="any" data-cf="${i}" value="${esc(cf)}" aria-label="${j} : coefficient"><span class="n">${sz>0&&taux?f2(taux):'—'}</span><span class="n">${taux&&i<6?f2(taux*cf):'—'}</span></div>`}).join('')}
-    <p class="note">Seuil : heures normales par personne et par jour, au-delà desquelles les heures sont majorées. Le dimanche n'est pas comptabilisé. HN = heure normale, HS = heure supplémentaire.</p></div>`;
+    <p class="note">Seuil : heures normales par personne et par jour, au-delà desquelles les heures sont majorées. Le dimanche n'est pas comptabilisé. HN = heure normale, HS = heure supplémentaire.</p>
+    <div class="set-row" style="grid-template-columns:1fr 130px"><label for="s-cn">Coef. équipe de nuit</label><input type="number" inputmode="decimal" step="any" id="s-cn" value="${esc(r.cn||2)}"></div>
+    <p class="note">Un pointage « Nuit » est valorisé sur toutes ses heures (normales et supp.) : taux × coef.${taux?` Soit <b>${f2(taux*(r.cn||2))} €/h</b>.`:''}</p></div>`;
   x+=`<div class="card"><h2>Jours fériés</h2><details><summary>${fer.length} jour${fer.length>1?'s':''} férié${fer.length>1?'s':''}</summary>
     ${fer.length?fer.map(f=>`<div class="kv"><span>${esc(dmy(f.d))}</span><b>${esc(f.l||'')}</b></div>`).join(''):'<p class="hint">Aucun jour férié dans le référentiel.</p>'}</details>
     <p class="note">Un pointage saisi un jour férié affiche un avertissement.</p></div>`;
   x+=`<div class="card"><h2>Ordres de service</h2>
     <div class="sum"><div><b>${nf0.format(Math.round(tot.m))}</b><span>total (€)</span></div><div><b>${fh(tot.bud)}</b><span>budget (h)</span></div><div><b>${fh(tot.h0+tot.app)}</b><span>pointées (h)</span></div></div>
     ${os.length?os.map(({o,bud,app,tot:t,nt,left})=>`<button class="osr" data-os="${esc(o.n)}"><div class="osr-h"><b>${esc(o.n)}</b><span>${esc(o.d||'(sans désignation)')}</span></div>
-      <div class="osr-t">${esc([o.t,o.p&&osMap.has(o.p)?'rattaché à '+o.p:'',nt?nt+' tâche'+(nt>1?'s':''):'aucune tâche'].filter(Boolean).join(' · '))}</div>
+      <div class="osr-t">${esc([o.t,o.p&&osMap.has(o.p)?'rattaché à '+o.p:'',nt?nt+' tâche'+(nt>1?'s':''):'aucune tâche',o.tn>0&&o.rt>0?fh(o.tn)+' t · '+fh(o.rt)+' h/t':''].filter(Boolean).join(' · '))}</div>
       <div class="mini"><div><small>Montant</small><b>${fe(o.m)}</b></div><div><small>Budget</small><b>${bud?fh(bud)+' h':'—'}</b></div><div><small>Excel</small><b>${fh(o.h0)} h</b></div>
       <div><small>Appli</small><b>${fh(app)} h</b></div><div><small>Total</small><b>${fh(t)} h</b></div><div><small>${bud&&left<0?'Dépassé':'Reste'}</small><b class="${bud&&left<0?'neg':''}">${bud?fh(Math.abs(left))+' h':'—'}</b></div></div></button>`).join(''):'<div class="empty">Aucun OS dans le référentiel.</div>'}
-    <p class="note">Budget = montant ÷ taux horaire. Touchez un OS pour corriger ses heures déjà pointées dans Excel.</p></div>`;
+    <p class="note">Budget = montant ÷ taux horaire. Touchez un OS pour modifier son montant, sa désignation, ses heures déjà pointées dans Excel, son tonnage et son ratio objectif.</p></div>`;
   x+=`<div class="card"><h2>Tâches</h2>
-    ${kv('Heures budget',fh(sumOf(ts.map(t=>t.hb)))+'\u00a0h')}${kv('Heures avant l\'appli (Excel)',fh(sumOf(ts.map(t=>t.h0)))+'\u00a0h')}${kv('Heures pointées dans l\'appli',fh(sumOf([...hbt.values()]))+'\u00a0h')}
+    ${kv('Heures budget',fh(sumOf(ts.map(t=>t.hb)))+'\u00a0h')}${kv('Heures avant l\'appli (Excel)',fh(sumOf(ts.map(t=>t.h0)))+'\u00a0h')}${kv('Heures pointées dans l\'appli',fh(sumOf([...hbt.values()]))+'\u00a0h')}${E().some(e=>e.nu&&!e.x)?kv('dont heures de nuit',fh(sumOf(E().filter(e=>e.nu).map(e=>{const c=calc(e);return c.err?0:c.L})))+'\u00a0h'):''}
     ${kv('Tâches sans OS',`${noOs}${toLink?` <small>(dont ${toLink} créée${toLink>1?'s':''} sur chantier)</small>`:''}`)}</div>`;
   x+=`<div class="card"><h2>Accès</h2>
     ${kv('Code administrateur',h.a?'<span class="tag ok">défini</span>':'<span class="tag warn">non défini</span>')}${kv('Code chef d\'équipe',h.c?'<span class="tag ok">défini</span>':'<span class="tag warn">non défini</span>')}${kv('Code ouvrier',h.o?'<span class="tag ok">défini</span>':'<span class="tag warn">non défini</span>')}
@@ -1665,10 +1877,11 @@ function viewBase(m){
     <p class="note">Les codes ne sont jamais affichés : ils se changent dans l'onglet Admin.</p></div>`;
   x+=`<div class="actions" style="margin-top:0"><button class="btn brand" id="b-copy">Copier le récapitulatif (texte)</button></div>`;
   m.innerHTML=x;
+  $('#s-cn',m).onchange=e=>{const v=num(e.target.value);if(v>=1&&v<=5){R().cn=v;markRef();save();toast('Coef. de nuit enregistré');draw()}else e.target.value=R().cn||2};
   $('#s-taux',m).onchange=e=>{const v=num(e.target.value);if(v>0){R().taux=v;if(cloudOn())S.cloud.td=1;save();toast('Taux enregistré');draw()}else e.target.value=R().taux||''};
   $$('[data-sz]',m).forEach(i=>i.onchange=()=>{R().seuils[+i.dataset.sz]=Math.max(0,num(i.value));markRef();save();draw()});
   $$('[data-cf]',m).forEach(i=>i.onchange=()=>{R().coefs[+i.dataset.cf]=Math.max(1,num(i.value)||1);markRef();save();draw()});
-  $$('[data-os]',m).forEach(b=>b.onclick=()=>editOsH0(b.dataset.os));
+  $$('[data-os]',m).forEach(b=>b.onclick=()=>editOs(b.dataset.os));
   $('#b-copy',m).onclick=async()=>{toast(await copyText(recapText())?'Récapitulatif copié':'Copie impossible : autorisez le presse-papiers')};
 }
 const markRef=()=>{if(cloudOn()){R().u=Date.now();S.cloud.rd=1}};
@@ -1754,7 +1967,7 @@ async function boot(){
     }catch(e){toast('Lien non reconnu')}
   }
 }
-window.__ptg={get S(){return S},get CL(){return CL},calc,toTSV,draw,save,sha256js,sha,hcode,start,syncNow,stop,recapText,pendingPush};
+window.__ptg={pkey,get S(){return S},get CL(){return CL},calc,toTSV,draw,save,sha256js,sha,hcode,start,syncNow,stop,recapText,pendingPush};
 boot();
 })();
 

@@ -1,5 +1,5 @@
 /* Service worker : appli utilisable hors ligne. Les données restent dans le téléphone. */
-const CACHE='pointage-v3.0';
+const CACHE='pointage-v3.3';
 const FILES=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png','icon-maskable-512.png','apple-touch-icon.png','favicon.png'];
 self.addEventListener('install',e=>{
   e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()));
